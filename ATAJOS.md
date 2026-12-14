@@ -78,7 +78,10 @@ menús o acciones de la aplicación activa. El control facial sigue funcionando.
 **Pausar** pide confirmación; hasta confirmar, el control facial sigue activo.
 Una vez confirmado, suelta los botones y detiene el control facial, los gestos y el
 autoclick. Para retomar, usá F11 o el botón Continuar con un mouse u otro
-dispositivo de entrada.
+dispositivo de entrada. Cada 5 minutos se habilita el movimiento facial durante
+30 segundos para elegir **Reanudar** o **Continuar en reposo**. Apuntá al botón
+y usá un gesto asignado o un pulsador configurado. Si usás autoclic, mové primero
+el cursor y mantenelo sobre el botón. Sin respuesta, el control sigue en reposo.
 
 **Salir de la app** pide confirmación antes de cerrar MouthClick. F11 y F12
 también piden confirmación (continuar con F11 es inmediato).
@@ -120,3 +123,20 @@ Arrastre y Oficina son excluyentes y no modifican el perfil guardado.
 
 Sensibilidades abre ocupando la pantalla, con controles propios de Minimizar,
 Restaurar/Maximizar y Cerrar. Cerrar equivale a Cerrar sin guardar.
+## Configurar Hub
+
+En Menú principal, página 3, asigná una acción por pulsador y guardá el perfil.
+Las entradas comienzan desactivadas. En Arrastrar, una pulsación toma el objeto y otra lo suelta.
+
+Para controlar las asignaciones desde MouthClick, el XIAO nRF52840 debe anunciar un teclado BLE HID.
+Usar una señal distinta por entrada. Para dos pulsadores se proponen F13 y F14
+(página HID Keyboard 0x07, usos 0x68 y 0x69). Al cerrar el contacto a GND,
+enviar la tecla presionada y al abrirlo enviar su liberación. Filtrar los rebotes
+y conservar las demás teclas que sigan presionadas. En este modo, desactivar los
+clics directos del firmware para evitar acciones duplicadas.
+
+Emparejá el dispositivo en Bluetooth de Windows. Activá la prueba en la página del Hub
+para verificar cada señal. La prueba solo afecta las acciones que genera MouthClick.
+Las teclas F13 y F14 de otros teclados también activan estas asignaciones.
+Un Hub que solo envíe botones de mouse seguirá usando su configuración interna.
+

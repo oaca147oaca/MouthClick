@@ -165,10 +165,21 @@ try:
     camera = next(w for w in descendants(menu) if isinstance(w,ttk.Combobox) and tuple(w.cget('values')) == ('Camera test', 'Camera second'))
     assert str(camera.cget('state')) == 'readonly'
     camera.current(1)
+    menu.paged_menu.show_page(2)
+    root.update()
+    hub_fields=[w for w in descendants(menu) if isinstance(w,ttk.Combobox) and tuple(w.cget('values'))==tuple(app['HUB_ACTIONS'])]
+    assert len(hub_fields)==2
+    hub_fields[0].current(2)
+    menu.hub_testing.set(True)
+    assert menu.probe_signal('f13')
+    menu.paged_menu.show_page(0)
+    root.update()
+    assert not menu.hub_testing.get()
     save=next(w for w in descendants(menu) if isinstance(w,tk.Button) and 'Guardar y aplicar' in w.cget('text'))
     save.invoke()
     done.assert_called_once()
     assert done.call_args.args[0]['camera'] == 1
+    assert done.call_args.args[0]['f13'] == 'Click derecho'
     assert app['save_profiles'].call_args.args[0]['Test']['camera'] == 1
     assert root.winfo_exists() and not menu.winfo_exists()
     menu=app['show_gui_menu'](root,done)

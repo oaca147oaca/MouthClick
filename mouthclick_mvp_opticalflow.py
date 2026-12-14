@@ -143,11 +143,18 @@ def save_profiles(profiles):
     atomic_save_profiles(PROFILES_FILE, profiles)
 
 
+HUB_ACTIONS = ["Nada", "Click izquierdo", "Click derecho", "Arrastrar"]
+HUB_KEYS = ("f13", "f14")
+
+
 def normalize_profile(p):
     """Soporta profiles viejos con 'sensitivity' única."""
     p = p or {}
     merged = DEFAULT_PROFILE.copy()
     merged.update(p or {})
+    for signal in HUB_KEYS:
+        if merged.get(signal) not in HUB_ACTIONS:
+            merged[signal] = "Nada"
 
     if "sens_x" not in p and "sensitivity" in p:
         merged["sens_x"] = p.get("sensitivity", "media")
@@ -263,9 +270,32 @@ def show_gui_menu(master=None, on_saved=None, persist_profiles=None):
     toggle(aids, "Sonido de las acciones", sound_var)
     toggle(aids, "Autoclick al comenzar", dwell_enabled_var)
     hint(aids, "F8 activa o desactiva el autoclick durante el uso.")
+    hub = ui.card("Configurar Hub")
+    hub_vars = {}
+    for number, signal in enumerate(HUB_KEYS, 1):
+        hub_vars[signal] = tk.StringVar(master=window, value="Nada")
+        field(hub, f"Pulsador {number} · {signal.upper()}", hub_vars[signal], HUB_ACTIONS)
+    hint(hub, "Arrastrar toma el objeto con una pulsación y lo suelta con la siguiente. Nada desactiva la entrada.")
+    probe = ui.card("Probar pulsadores")
+    hint(probe, "Requiere un Hub que envíe F13 y F14 por Bluetooth. La prueba no bloquea los clics directos de un mouse HID.")
+    window.hub_testing = tk.BooleanVar(master=window, value=False)
+    toggle(probe, "Probar F13 y F14 sin hacer clic", window.hub_testing)
+    status = hint(probe, "Activá la prueba y presioná un pulsador.")
+    def probe_signal(signal):
+        if not window.hub_testing.get() or not probe.winfo_ismapped():
+            return False
+        status.configure(text=f"Pulsador {HUB_KEYS.index(signal)+1} · {signal.upper()} → {hub_vars[signal].get()}")
+        return True
+    window.probe_signal = probe_signal
+    probe.bind("<Unmap>", lambda event: window.hub_testing.set(False))
+    if master is None:
+        for signal in HUB_KEYS:
+            window.bind(f"<KeyPress-{signal.upper()}>", lambda event,s=signal: probe_signal(s))
     def apply_profile(profile_name):
         p = normalize_profile(profiles.get(profile_name, DEFAULT_PROFILE))
         profile_name_var.set(profile_name)
+        for signal, variable in hub_vars.items():
+            variable.set(p[signal])
 
         mouth_action_var.set(p.get("mouth", "Click izquierdo"))
         wink_left_action_var.set(p.get("wink_left", "Nada"))
@@ -305,6 +335,7 @@ def show_gui_menu(master=None, on_saved=None, persist_profiles=None):
             "brow_frown": brow_frown_var.get(),
             "startup_default": True,
             "setup_complete": True,
+            **{signal: variable.get() for signal, variable in hub_vars.items()},
             "camera": cam_map[cam_index_var.get()],
             "sens_x": sens_x_var.get(),
             "sens_y": sens_y_var.get(),
@@ -430,8 +461,20 @@ live_settings_window = None
 ui_commands = queue.Queue(maxsize=64)
 
 
+hub_held = set()
+
+
+def release_hub_key(key):
+    hub_held.discard(getattr(key, "name", None))
+
+
 def queue_hotkey(key):
-    if key not in tuple(getattr(keyboard.Key,f"f{i}") for i in range(1,13))+(keyboard.Key.esc,) and getattr(key,"char","") not in ("r","R","k","K"):
+    signal = getattr(key, "name", None)
+    if signal in HUB_KEYS:
+        if signal in hub_held:
+            return
+        hub_held.add(signal)
+    elif key not in tuple(getattr(keyboard.Key,f"f{i}") for i in range(1,13))+(keyboard.Key.esc,) and getattr(key,"char","") not in ("r","R","k","K"):
         return
     try:
         ui_commands.put_nowait(key)
@@ -1124,28 +1167,27 @@ def keyboard_style():
     return {"w": 940, "h": 285, "font": 10, "title_font": 9, "preview": 10, "btn_h": 1, "row_pady": 1, "pad": 3}
 
 
-def resize_floating_keyboard(delta):
-    global keyboard_size_index, floating_keyboard_root, floating_actions_root, live_settings_window
-    keyboard_size_index = clamp(keyboard_size_index + delta, 0, len(KEYBOARD_SIZE_LEVELS) - 1)
-    if floating_keyboard_root is None:
+def resize_floating_keyboard(delta, axis="both"):
+    """Resize in place so the bubble, settings and typed buffer survive."""
+    root = floating_keyboard_root
+    if root is None:
         return
-    try:
-        was_visible = FLOATING_KEYBOARD_VISIBLE
-        actions_was_visible = FLOATING_ACTIONS_VISIBLE
-        if live_settings_window is not None and live_settings_window.winfo_exists():
-            live_settings_window.discard()
-        live_settings_window = None
-        floating_keyboard_root.destroy()
-        floating_keyboard_root = None
-        floating_actions_root = None
-        create_floating_keyboard()
-        create_quick_actions_bubble()
-        if not was_visible and floating_keyboard_root is not None:
-            floating_keyboard_root.withdraw()
-        if not actions_was_visible and floating_actions_root is not None:
-            floating_actions_root.withdraw()
-    except Exception as e:
-        print("[KEYBOARD WARN] No se pudo cambiar tamaño:", e)
+    root.update_idletasks()
+    screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
+    min_w = min(screen_w, max(640, root.winfo_reqwidth()))
+    min_h = min(screen_h, max(240, root.winfo_reqheight()))
+    width = root.winfo_width() + (80*delta if axis in ("width", "both") else 0)
+    height = root.winfo_height() + (40*delta if axis in ("height", "both") else 0)
+    width = max(min_w, min(screen_w, width))
+    height = max(min_h, min(screen_h, height))
+    x = max(0, min(root.winfo_x(), screen_w-width))
+    if axis in ("width", "both"):
+        # Keep right-packed controls under the pointer, even at the left edge.
+        right = min(screen_w, root.winfo_x() + root.winfo_width())
+        width = min(width, right)
+        x = max(0, right-width)
+    y = max(0, min(root.winfo_y(), screen_h-height))
+    root.geometry(f"{width}x{height}+{x}+{y}")
 
 
 def toggle_keyboard_move_mode():
@@ -1271,8 +1313,10 @@ def create_floating_keyboard():
         ).pack(side="left", padx=8, pady=2)
         tk.Button(topbar, text="Acciones", command=toggle_floating_actions, width=8).pack(side="right", padx=3, pady=1)
         tk.Button(topbar, text="Mover", command=toggle_keyboard_move_mode, width=7).pack(side="right", padx=3, pady=1)
-        tk.Button(topbar, text="+", command=lambda: resize_floating_keyboard(1), width=3).pack(side="right", padx=3, pady=2)
-        tk.Button(topbar, text="-", command=lambda: resize_floating_keyboard(-1), width=3).pack(side="right", padx=3, pady=2)
+        for caption, axis, delta in (("Alto +", "height", 1), ("Alto -", "height", -1),
+                                     ("Ancho +", "width", 1), ("Ancho -", "width", -1)):
+            tk.Button(topbar, text=caption, command=lambda a=axis,d=delta: resize_floating_keyboard(d,a),
+                      width=8).pack(side="right", padx=3, pady=2)
         tk.Button(topbar, text="Ocultar", command=toggle_floating_keyboard, width=8).pack(side="right", padx=4, pady=2)
 
         preview = tk.Entry(
@@ -1287,7 +1331,7 @@ def create_floating_keyboard():
         preview.pack(fill="x", padx=style["pad"], pady=(style["pad"], 2), ipady=2)
 
         quick = tk.Frame(root, bg="#111827")
-        quick.pack(fill="x", padx=style["pad"], pady=style["row_pady"])
+        quick.pack(fill="both", expand=True, padx=style["pad"], pady=style["row_pady"])
         quick_items = [
             ("Si", "Sí"),
             ("No", "No"),
@@ -1304,7 +1348,7 @@ def create_floating_keyboard():
                 cmd = lambda: None if keyboard_debounced("quick:enter") else keyboard_send_key("enter")
             else:
                 cmd = lambda t=text: keyboard_quick_phrase(t)
-            tk.Button(quick, text=label, command=cmd, height=style["btn_h"]).pack(side="left", padx=2, fill="x", expand=True)
+            tk.Button(quick, text=label, command=cmd, height=style["btn_h"]).pack(side="left", padx=2, fill="both", expand=True)
 
         rows = [
             list("1234567890"),
@@ -1315,7 +1359,7 @@ def create_floating_keyboard():
 
         for row in rows:
             row_frame = tk.Frame(root, bg="#111827")
-            row_frame.pack(fill="x", padx=style["pad"], pady=style["row_pady"])
+            row_frame.pack(fill="both", expand=True, padx=style["pad"], pady=style["row_pady"])
             for key_label in row:
                 tk.Button(
                     row_frame,
@@ -1324,10 +1368,10 @@ def create_floating_keyboard():
                     font=("Arial", style["font"], "bold"),
                     height=style["btn_h"],
                     width=4
-                ).pack(side="left", padx=2, fill="x", expand=True)
+                ).pack(side="left", padx=2, fill="both", expand=True)
 
         bottom = tk.Frame(root, bg="#111827")
-        bottom.pack(fill="x", padx=style["pad"], pady=style["row_pady"])
+        bottom.pack(fill="both", expand=True, padx=style["pad"], pady=style["row_pady"])
         bottom_keys = [
             ("Shift", "Shift"),
             ("Tab", "Tab"),
@@ -1344,7 +1388,7 @@ def create_floating_keyboard():
                 command=lambda v=value: keyboard_button_press(v),
                 height=style["btn_h"],
                 width=width
-            ).pack(side="left", padx=2, fill="x", expand=(value == "Space"))
+            ).pack(side="left", padx=2, fill="both", expand=(value == "Space"))
 
         actions = tk.Frame(root, bg="#111827")
         actions.pack_forget()
@@ -1698,10 +1742,65 @@ def on_mouse(event, x, y, flags, param):
 
 
 confirmation_window = None
+rest_prompt = None
+rest_deadline = 0.0
+REST_INTERVAL = 300
+REST_DURATION = 30
+
+
+def dismiss_rest_prompt():
+    global rest_prompt, rest_deadline
+    if rest_prompt is not None and rest_prompt.winfo_exists():
+        rest_prompt.destroy()
+    rest_prompt = None
+    rest_deadline = time.monotonic() + REST_INTERVAL
+    reset_tracking()
+
+
+def update_rest_prompt():
+    global rest_prompt, rest_deadline
+    now = time.monotonic()
+    if rest_prompt is not None:
+        if not rest_prompt.winfo_exists() or now >= rest_deadline:
+            dismiss_rest_prompt()
+        return
+    if now < rest_deadline or (confirmation_window is not None and confirmation_window.winfo_exists()):
+        return
+    rest_prompt = ConfirmAction(floating_keyboard_root, "¿Querés reanudar?",
+        "Mové el cursor con la cara y usá tu gesto sobre un botón. Si no respondés en 30 segundos, seguís en reposo.",
+        toggle_pause)
+    rest_prompt.accept_button.configure(text="Reanudar")
+    rest_prompt.initial_pointer = pyautogui.position()
+    rest_prompt.dwell_target = None
+    rest_prompt.cancel_button.configure(text="Continuar en reposo", command=dismiss_rest_prompt)
+    rest_prompt.protocol("WM_DELETE_WINDOW", dismiss_rest_prompt)
+    rest_deadline = now + REST_DURATION
+    reset_tracking()
+
+
+def answer_rest_prompt(gesture, now, switch=False):
+    global last_cursor_pos, last_move_time
+    pos = pyautogui.position()
+    target = rest_prompt.winfo_containing(*pos)
+    if rest_prompt.initial_pointer is not None and math.dist(pos, rest_prompt.initial_pointer) > DWELL_STILL_RADIUS_PX:
+        rest_prompt.initial_pointer = None
+    if target is not rest_prompt.dwell_target:
+        rest_prompt.dwell_target = target
+        last_move_time, last_cursor_pos = now, pos
+    if target not in (rest_prompt.accept_button, rest_prompt.cancel_button):
+        last_move_time, last_cursor_pos = now, pos
+        return
+    if math.dist(pos, last_cursor_pos) > DWELL_STILL_RADIUS_PX:
+        last_move_time, last_cursor_pos = now, pos
+    if (switch or GESTURE_ACTIONS.get(gesture, "Nada") != "Nada" or
+            (DWELL_ENABLED and rest_prompt.initial_pointer is None and now-last_move_time >= DWELL_CLICK_SEC)):
+        target.invoke()
 
 
 def confirm_control(action):
     global confirmation_window
+    if rest_prompt is not None:
+        dismiss_rest_prompt()
     if confirmation_window is not None and confirmation_window.winfo_exists():
         confirmation_window.lift()
         return
@@ -1709,7 +1808,7 @@ def confirm_control(action):
         toggle_pause()
         return
     title = "¿Pausar el control facial?" if action == "pause" else "¿Cerrar MouthClick?"
-    explanation = ("Para continuar necesitarás F11 o un dispositivo físico para pulsar Continuar."
+    explanation = ("Cada 5 minutos podrás reanudar con la cara. También podés usar F11 o Continuar en cualquier momento."
                    if action == "pause" else
                    "Para volver a usar el control facial necesitarás abrir la app con ayuda o un dispositivo físico. Guardá tus ajustes antes de salir.")
     confirmation_window = ConfirmAction(floating_keyboard_root, title, explanation,
@@ -1722,11 +1821,11 @@ def toggle_pause():
     if floating_actions_root is not None:
         floating_actions_root.stop_moving()
     PAUSED = not PAUSED
+    dismiss_rest_prompt()
     if PAUSED:
         dismiss_paused_menu()
         if floating_keyboard_root is not None:
             floating_keyboard_root.after(200, dismiss_paused_menu)
-    reset_tracking()
     if floating_actions_root is not None:
         floating_actions_root.set_paused(PAUSED)
 
@@ -1769,6 +1868,16 @@ def on_press(key):
     global dwell_progress
 
     try:
+        signal = getattr(key, "name", None)
+        if signal in HUB_KEYS:
+            if main_menu_window is not None and main_menu_window.winfo_exists() and main_menu_window.probe_signal(signal):
+                return
+            if RUNNING and PAUSED and rest_prompt is not None and CONFIG.get(signal, "Nada") != "Nada":
+                answer_rest_prompt(None, time.time(), switch=True)
+            elif RUNNING and not PAUSED:
+                action = CONFIG.get(signal, "Nada")
+                execute_action("Drag toggle" if action == "Arrastrar" else action)
+            return
         if key == keyboard.Key.f12:
             print("[HOTKEY] F12 -> salir")
             confirm_control("exit")
@@ -2087,7 +2196,7 @@ create_quick_actions_bubble()
 if CONFIG.get("_show_guide"):
     open_alignment_guide()
 
-hotkey_listener = keyboard.Listener(on_press=queue_hotkey)
+hotkey_listener = keyboard.Listener(on_press=queue_hotkey, on_release=release_hub_key)
 hotkey_listener.start()
 
 print("[TRACK] Selección automática:", FACE_POINT)
@@ -2129,6 +2238,8 @@ try:
         if not RUNNING:
             break
         if PAUSED:
+            update_rest_prompt()
+        if PAUSED and rest_prompt is None:
             report_status("PAUSADO · F11 para continuar")
             if last_preview_frame is not None:
                 present_camera(last_preview_frame, "PAUSADO - F11 para continuar")
@@ -2181,6 +2292,10 @@ try:
 
         ratio_raw = mouth_open_ratio(lm)
         gesture = detect_gesture(lm, ratio_raw, now)
+        if PAUSED:
+            if not selecting and not SELECTING_POINT:
+                answer_rest_prompt(gesture, now)
+            continue
         if gesture is not None and not selecting and not SELECTING_POINT:
             execute_gesture(gesture)
 

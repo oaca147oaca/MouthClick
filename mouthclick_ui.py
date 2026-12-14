@@ -318,6 +318,9 @@ def style_floating(root):
                              activebackground=COLORS["border"], activeforeground=COLORS["text"],
                              relief="flat", bd=0, highlightthickness=1,
                              highlightbackground=COLORS["border"], highlightcolor=COLORS["red"])
+            widget.configure(activebackground=COLORS["red"])
+            widget.bind("<Enter>", lambda e,w=widget: w.configure(bg=COLORS["red"], highlightbackground=COLORS["red"]), add="+")
+            widget.bind("<Leave>", lambda e,w=widget: w.configure(bg=COLORS["input"], highlightbackground=COLORS["border"]), add="+")
         elif isinstance(widget, tk.Entry):
             widget.configure(bg=COLORS["input"], fg=COLORS["text"], insertbackground=COLORS["text"])
         elif isinstance(widget, (tk.Frame, tk.Label)):

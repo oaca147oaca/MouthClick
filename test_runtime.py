@@ -52,6 +52,33 @@ def isolated_app():
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_hub_single_press_pause_and_probe(self):
+        app = self.app
+        app['CONFIG'].update(f13='Click derecho', f14='Click izquierdo')
+        action = app['execute_action'] = Mock()
+        first, second = Mock(), Mock()
+        first.name, second.name = 'f13', 'f14'
+        for key in (first, first, second):
+            app['queue_hotkey'](key)
+        app['process_hotkeys']()
+        self.assertEqual([item.args[0] for item in action.call_args_list], ['Click derecho', 'Click izquierdo'])
+        app['release_hub_key'](first)
+        app['queue_hotkey'](first)
+        app['process_hotkeys']()
+        self.assertEqual(action.call_count, 3)
+        app['PAUSED'] = True
+        app['on_press'](first)
+        app['PAUSED'] = False
+        menu = app['main_menu_window'] = Mock()
+        menu.probe_signal.return_value = True
+        app['on_press'](second)
+        menu.probe_signal.assert_called_once_with('f14')
+        self.assertEqual(action.call_count, 3)
+        menu.probe_signal.return_value = False
+        app['CONFIG']['f14'] = 'Arrastrar'
+        app['on_press'](second)
+        action.assert_called_with('Drag toggle')
+
     def test_extended_wink_scale_preserves_existing_profiles(self):
         from mouthclick_runtime import WINK_LEVELS
         app = self.app
@@ -409,6 +436,39 @@ class RuntimeTests(unittest.TestCase):
         app["execute_gesture"]("wink_left")
         bubble.stop_moving.assert_called_once()
         app["pyautogui"].click.assert_not_called()
+
+    def test_rest_prompt_timeout_and_explicit_resume(self):
+        app = self.app
+        app["ConfirmAction"] = Mock(side_effect=lambda *args: Mock())
+        app["DWELL_ENABLED"] = True
+        app["GESTURE_ACTIONS"]["mouth"] = "Click izquierdo"
+        with patch.object(time, "monotonic", return_value=10) as clock:
+            app["toggle_pause"]()
+            app["update_rest_prompt"]()
+            self.assertIsNone(app["rest_prompt"])
+            clock.return_value = 310
+            app["update_rest_prompt"]()
+            dialog = app["rest_prompt"]
+            dialog.winfo_containing.return_value = dialog.accept_button
+            app["answer_rest_prompt"](None, 1)
+            app["answer_rest_prompt"](None, 20)
+            dialog.accept_button.invoke.assert_not_called()
+            clock.return_value = 340
+            app["update_rest_prompt"]()
+            self.assertTrue(app["PAUSED"])
+            self.assertIsNone(app["rest_prompt"])
+            clock.return_value = 640
+            app["update_rest_prompt"]()
+            dialog = app["rest_prompt"]
+            dialog.winfo_containing.return_value = None
+            app["answer_rest_prompt"]("mouth", 22)
+            dialog.accept_button.invoke.assert_not_called()
+            dialog.winfo_containing.return_value = dialog.accept_button
+            dialog.accept_button.invoke.side_effect = app["ConfirmAction"].call_args.args[-1]
+            app["answer_rest_prompt"]("mouth", 23)
+            self.assertFalse(app["PAUSED"])
+            self.assertIsNone(app["rest_prompt"])
+            app["pyautogui"].click.assert_not_called()
 
     def test_confirmation_defers_pause_and_exit(self):
         app = self.app

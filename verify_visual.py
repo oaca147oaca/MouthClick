@@ -32,7 +32,7 @@ def widgets(root):
 def namespace(source):
     tree = ast.parse(source)
     keep = []
-    constants = {'DEFAULT_PROFILE', 'AVAILABLE_ACTIONS', 'SENS_LEVELS', 'LEGACY_SENS_MAP', 'WINK_DIFF_LEVELS', 'GAIN_X_BY_LEVEL', 'GAIN_Y_BY_LEVEL'}
+    constants = {'DEFAULT_PROFILE', 'AVAILABLE_ACTIONS', 'SENS_LEVELS', 'LEGACY_SENS_MAP', 'WINK_DIFF_LEVELS', 'GAIN_X_BY_LEVEL', 'GAIN_Y_BY_LEVEL', 'HUB_KEYS', 'HUB_ACTIONS'}
     for n in tree.body:
         if isinstance(n, ast.FunctionDef) and n.name in ('show_gui_menu', 'normalize_profile'):
             keep.append(n)
