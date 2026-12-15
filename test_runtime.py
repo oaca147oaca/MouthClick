@@ -52,6 +52,21 @@ def isolated_app():
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_default_winks_and_optional_switch_coexist(self):
+        app = self.app
+        app["pointer_over_controls"] = Mock(return_value=False)
+        app["execute_action"] = Mock()
+        app["execute_gesture"]("wink_left")
+        app["CONFIG"]["f13"] = "Click derecho"
+        switch = Mock()
+        switch.name = "f13"
+        app["on_press"](switch)
+        app["execute_gesture"]("wink_left")
+        app["execute_gesture"]("wink_right")
+        self.assertEqual([c.args[0] for c in app["execute_action"].call_args_list],
+                         ["Click izquierdo","Click derecho"] * 2)
+        self.assertEqual(app["normalize_profile"]({"wink_left":"Nada"})["wink_left"],"Nada")
+
     def test_hub_single_press_pause_and_probe(self):
         app = self.app
         app['CONFIG'].update(f13='Click derecho', f14='Click izquierdo')

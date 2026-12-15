@@ -106,8 +106,8 @@ GAIN_Y_BY_LEVEL = {
 
 DEFAULT_PROFILE = {
     "mouth": "Click izquierdo",
-    "wink_left": "Nada",
-    "wink_right": "Nada",
+    "wink_left": "Click izquierdo",
+    "wink_right": "Click derecho",
     "brow_raise": "Nada",
     "brow_frown": "Nada",
     "camera": 0,
@@ -216,8 +216,8 @@ def show_gui_menu(master=None, on_saved=None, persist_profiles=None):
     selected_profile = tk.StringVar(value=initial)
     profile_name_var = tk.StringVar(value=selected_profile.get())
     mouth_action_var = tk.StringVar(value="Click izquierdo")
-    wink_left_action_var = tk.StringVar(value="Nada")
-    wink_right_action_var = tk.StringVar(value="Nada")
+    wink_left_action_var = tk.StringVar(value=DEFAULT_PROFILE["wink_left"])
+    wink_right_action_var = tk.StringVar(value=DEFAULT_PROFILE["wink_right"])
     brow_raise_var = tk.StringVar(value="Nada")
     brow_frown_var = tk.StringVar(value="Nada")
     sens_x_var = tk.StringVar(value=DEFAULT_PROFILE["sens_x"])
@@ -270,7 +270,9 @@ def show_gui_menu(master=None, on_saved=None, persist_profiles=None):
     toggle(aids, "Sonido de las acciones", sound_var)
     toggle(aids, "Autoclick al comenzar", dwell_enabled_var)
     hint(aids, "F8 activa o desactiva el autoclick durante el uso.")
-    hub = ui.card("Configurar Hub")
+    from mouthclick_hub import add_hub_cards
+    add_hub_cards(ui, window)
+    hub = ui.card("Pulsadores de teclado · F13/F14")
     hub_vars = {}
     for number, signal in enumerate(HUB_KEYS, 1):
         hub_vars[signal] = tk.StringVar(master=window, value="Nada")
@@ -298,8 +300,8 @@ def show_gui_menu(master=None, on_saved=None, persist_profiles=None):
             variable.set(p[signal])
 
         mouth_action_var.set(p.get("mouth", "Click izquierdo"))
-        wink_left_action_var.set(p.get("wink_left", "Nada"))
-        wink_right_action_var.set(p.get("wink_right", "Nada"))
+        wink_left_action_var.set(p["wink_left"])
+        wink_right_action_var.set(p["wink_right"])
         brow_raise_var.set(p.get("brow_raise", "Nada"))
         brow_frown_var.set(p.get("brow_frown", "Nada"))
         sens_x_var.set(p.get("sens_x", DEFAULT_PROFILE["sens_x"]))
@@ -457,6 +459,7 @@ CAMERA_VISIBLE = False
 FACE_POINT = CONFIG["face_point"]
 SOUND_ENABLED = bool(CONFIG.get("sound_enabled", True))
 ACTIVE_PROFILE = CONFIG["_profile_name"]
+voice_panel = None
 live_settings_window = None
 ui_commands = queue.Queue(maxsize=64)
 
@@ -887,7 +890,7 @@ office_mode = False
 
 def pointer_over_controls():
     x, y = pyautogui.position()
-    for window in (floating_actions_root, floating_keyboard_root, live_settings_window, confirmation_window, main_menu_window, alignment_window):
+    for window in (floating_actions_root, floating_keyboard_root, live_settings_window, confirmation_window, main_menu_window, alignment_window, voice_panel):
         if window is not None and window.winfo_exists() and window.winfo_viewable():
             if window.winfo_rootx() <= x < window.winfo_rootx()+window.winfo_width() and window.winfo_rooty() <= y < window.winfo_rooty()+window.winfo_height():
                 return True
@@ -1252,6 +1255,7 @@ def create_quick_actions_bubble():
             ("Sensibilidades", open_live_settings),
             ("Menú principal", open_main_menu),
             ("Posición cámara", open_alignment_guide),
+            ("Voz", open_voice),
             ("Calib", reset_wink_calibration),
             ("Centro", center_mouse),
             ("Pausa", lambda: confirm_control("pause")),
@@ -1821,6 +1825,8 @@ def toggle_pause():
     if floating_actions_root is not None:
         floating_actions_root.stop_moving()
     PAUSED = not PAUSED
+    if PAUSED:
+        close_voice()
     dismiss_rest_prompt()
     if PAUSED:
         dismiss_paused_menu()
@@ -2074,6 +2080,8 @@ def save_runtime_settings(values):
         profile["startup_default"] = True
     profiles[new_name] = profile
     save_profiles(profiles)
+    if ACTIVE_PROFILE != new_name:
+        close_voice()
     ACTIVE_PROFILE = new_name
     CONFIG.update(profile)
     CONFIG["_profile_name"] = new_name
@@ -2133,12 +2141,73 @@ def save_menu_profiles(profiles, config):
         previous.release()
 
 
+def voice_action(action):
+    if PAUSED or not RUNNING:
+        return
+    if action == "Soltar":
+        stop_drag()
+    elif action.startswith("Scroll"):
+        pyautogui.scroll(2 if action == "Scroll arriba" else -2)
+    elif pointer_over_controls():
+        execute_action("Click izquierdo")
+    elif action == "Iniciar arrastre":
+        start_drag()
+    elif action == "Alternar arrastre":
+        stop_drag() if drag_active else start_drag()
+    elif action in ("Click izquierdo", "Click derecho", "Doble click"):
+        stop_drag()
+        execute_action(action)
+
+
+def open_voice():
+    global voice_panel
+    if PAUSED:
+        return
+    if voice_panel is not None:
+        voice_panel.deiconify()
+        voice_panel.lift()
+        return
+    try:
+        from mouthclick_voice import Voice, VoicePanel
+        engine = Voice(ACTIVE_PROFILE, voice_action, stop_drag)
+        voice_panel = VoicePanel(floating_keyboard_root, ACTIVE_PROFILE, engine)
+    except Exception as exc:
+        messagebox.showerror("No se pudo abrir Voz", str(exc))
+
+
+def close_voice():
+    global voice_panel
+    if voice_panel is not None:
+        try:
+            voice_panel.engine.stop()
+        except Exception as exc:
+            print("[VOICE]", exc)
+        voice_panel.destroy()
+        voice_panel = None
+    if floating_actions_root is not None:
+        floating_actions_root.set_voice("off")
+
+
+def poll_voice():
+    if voice_panel is None:
+        return
+    try:
+        voice_panel.poll()
+        if floating_actions_root is not None:
+            floating_actions_root.set_voice(voice_panel.engine.mode)
+    except Exception as exc:
+        close_voice()
+        messagebox.showerror("Se detuvo Voz", str(exc))
+
+
 def apply_menu_profile(config):
     global ACTIVE_PROFILE, CONFIG, drag_mode, office_mode
     stop_drag()
     drag_mode = office_mode = False
     update_mode_buttons()
     CONFIG = dict(config)
+    if ACTIVE_PROFILE != config["_profile_name"]:
+        close_voice()
     ACTIVE_PROFILE = config["_profile_name"]
     GESTURE_ACTIONS.update({key:config.get(key,"Nada") for key in GESTURE_ACTIONS})
     apply_runtime_settings(config)
@@ -2191,6 +2260,12 @@ face_mesh = mp_face_mesh.FaceMesh(
 )
 
 action_audio = ActionAudio()
+hub_audio = None
+try:
+    from mouthclick_hub_audio import HubAudio
+    hub_audio = HubAudio(play_action_sound)
+except OSError as exc:
+    print("[HUB] Sin confirmación sonora del mouse:", exc)
 create_floating_keyboard()
 create_quick_actions_bubble()
 if CONFIG.get("_show_guide"):
@@ -2235,6 +2310,8 @@ try:
     while RUNNING:
         process_hotkeys()
         update_floating_keyboard()
+        if RUNNING and not PAUSED:
+            poll_voice()
         if not RUNNING:
             break
         if PAUSED:
@@ -2329,6 +2406,9 @@ try:
         present_camera(frame, state)
 
 finally:
+    if hub_audio is not None:
+        hub_audio.close()
+    close_voice()
     if action_audio is not None:
         action_audio.close()
     release_all_inputs(close_context_menu=False)

@@ -383,6 +383,8 @@ class ActionsBubble(tk.Toplevel):
         titles = {"Esc":"Liberar · Esc", "Click":"Clic izquierdo", "Derecho":"Clic derecho",
                   "Drag":"Arrastrar", "Teclado":"Teclado", "Calib":"Calibrar guiño", "Centro":"Centrar cursor", "Pausa":"Pausar", "Salir":"Salir de la app"}
         self.action_buttons = []
+        self.voice_button = None
+        self.voice_mode = "off"
         self.pause_button = None
         self.mode_buttons = {}
         for i, (title, command) in enumerate(items):
@@ -391,6 +393,8 @@ class ActionsBubble(tk.Toplevel):
             b.grid(row=i//2, column=i%2, sticky="nsew", padx=3, pady=4)
             grid.rowconfigure(i//2, weight=1)
             self.action_buttons.append(b)
+            if title == "Voz":
+                self.voice_button = b
             if title == "Pausa":
                 self.pause_button = b
             if title in ("Drag", "Oficina"):
@@ -501,6 +505,12 @@ class ActionsBubble(tk.Toplevel):
     def set_status(self, text):
         if self.status.cget("text") != text:
             self.status.configure(text=text)
+
+    def set_voice(self, mode):
+        if self.voice_button is not None and mode != self.voice_mode:
+            self.voice_mode = mode
+            self.voice_button.configure(text={"off":"Voz", "test":"Voz · prueba",
+                "active":"Voz · activa", "wake":"Voz · pausa"}[mode])
 
     def set_paused(self, paused):
         if self.pause_button is not None:

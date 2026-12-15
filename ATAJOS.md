@@ -125,7 +125,20 @@ Sensibilidades abre ocupando la pantalla, con controles propios de Minimizar,
 Restaurar/Maximizar y Cerrar. Cerrar equivale a Cerrar sin guardar.
 ## Configurar Hub
 
-En Menú principal, página 3, asigná una acción por pulsador y guardá el perfil.
+Para el **ESP32-S3** con servicio BLE v1, emparejá MouthClick HUB desde Windows.
+En la página 3 la búsqueda empieza automáticamente. Si Bluetooth está apagado,
+pulsá Encender Bluetooth. Si aparece Sin emparejar, usá Emparejar en Windows,
+volvé a Buscar Hub, seleccioná la placa y pulsá Leer Hub.
+Para SW1, SW2 y el sensor táctil elegí desactivado, clic izquierdo o clic derecho.
+Guardar en Hub escribe en la memoria de la placa. Esta configuración es independiente
+del perfil. Para arrastrar, mantené cerrado el pulsador izquierdo mientras movés el cursor.
+Durante la prueba, esperá el mensaje Prueba activa antes de pulsar. Soltá las entradas
+antes de salir de la prueba. La pausa de MouthClick no impide los clics HID del Hub.
+La integración usa las bibliotecas WinRT de Windows instaladas con bleak 3.1.0.
+
+## Pulsadores de teclado alternativos
+
+En Menú principal, página 4, asigná una acción por pulsador y guardá el perfil.
 Las entradas comienzan desactivadas. En Arrastrar, una pulsación toma el objeto y otra lo suelta.
 
 Para controlar las asignaciones desde MouthClick, el XIAO nRF52840 debe anunciar un teclado BLE HID.
@@ -139,4 +152,17 @@ Emparejá el dispositivo en Bluetooth de Windows. Activá la prueba en la págin
 para verificar cada señal. La prueba solo afecta las acciones que genera MouthClick.
 Las teclas F13 y F14 de otros teclados también activan estas asignaciones.
 Un Hub que solo envíe botones de mouse seguirá usando su configuración interna.
+
+## Voz desde la burbuja
+
+1. Abrí **Accesos → Voz** con el perfil que querés entrenar.
+2. Si ya tenés muestras de Mac, copiá el JSON de la carpeta profiles de MouthClick Voice y elegí **Importar muestras de Mac**. Se agregan al perfil actual y se mantienen las acciones locales para nombres repetidos.
+3. Elegí el micrófono e inicialo. El modo prueba reconoce sonidos sin enviar órdenes al mouse.
+4. Para entrenar desde cero, escribí un nombre, pulsá **Grabar próxima vocalización** y emití el sonido. Repetí cinco veces por nombre. El modelo se actualiza automáticamente cuando hay al menos dos categorías completas. Conviene entrenar también ruido ambiente y asignarle **Ignorar / ruido**.
+5. Seleccioná cada sonido guardado y su acción. Probá el resultado antes de habilitar **Activar acciones reales**. El porcentaje indica el acuerdo ponderado entre las cinco muestras más cercanas.
+6. **Ocultar panel** conserva la escucha. **Cerrar** o **STOP · apagar** detienen el micrófono. La pausa general y el cambio de perfil también lo detienen. Para volver a usarlo, abrí Voz e inicialo nuevamente.
+
+**Pausar escucha** y **STOP / liberar botón** dejan el micrófono escuchando la orden **Activar escucha**. En ese estado se exige al menos un 90 % de acuerdo. Para volver manualmente, usá el botón de acciones reales del panel.
+
+Las muestras numéricas y las asignaciones se guardan localmente en la carpeta MouthClickVoice del usuario de Windows. Los ajustes de detección son temporales. El módulo necesita sounddevice y scipy además de las dependencias habituales de MouthClick.
 

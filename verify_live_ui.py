@@ -85,7 +85,7 @@ try:
         assert saved[-1]["gain_x"]==81.25 and saved[-1]["face_point"]=="Entrecejo"
         app["apply_runtime_settings"](before)
         saved.clear()
-        items=[(name,Mock()) for name in ["Drag","Oficina","Teclado","Sensibilidades","Menú principal","Posición cámara","Calib","Centro","Pausa","Salir"]]
+        items=[(name,Mock()) for name in ["Drag","Oficina","Teclado","Sensibilidades","Menú principal","Posición cámara","Voz","Calib","Centro","Pausa","Salir"]]
         bubble=ActionsBubble(root,items,None,Mock(),Mock(),Mock())
         bubble.expand()
         bubble.set_status("ACTIVO · Punta de nariz")
@@ -129,6 +129,8 @@ try:
         bubble._drag(SimpleNamespace(x_root=250,y_root=250))
         bubble._drag_end(event)
         assert not bubble.moving
+        bubble.set_voice("active")
+        assert bubble.voice_button.cget("text") == "Voz · activa"
         for b in bubble.action_buttons:
             assert b.winfo_height()>=40,(scale,b.cget('text'),b.winfo_height())
             assert b.winfo_rooty()+b.winfo_height()<=bubble.winfo_rooty()+bubble.winfo_height()
@@ -165,7 +167,7 @@ try:
     camera = next(w for w in descendants(menu) if isinstance(w,ttk.Combobox) and tuple(w.cget('values')) == ('Camera test', 'Camera second'))
     assert str(camera.cget('state')) == 'readonly'
     camera.current(1)
-    menu.paged_menu.show_page(2)
+    menu.paged_menu.show_page(3)
     root.update()
     hub_fields=[w for w in descendants(menu) if isinstance(w,ttk.Combobox) and tuple(w.cget('values'))==tuple(app['HUB_ACTIONS'])]
     assert len(hub_fields)==2
@@ -187,6 +189,6 @@ try:
     menu.destroy()
     done.assert_called_once()
     assert not errors,errors
-    print('PASS: settings, named levels, fine values, save/cancel and ten bubble actions at 100/125/150%')
+    print('PASS: settings, named levels, fine values, save/cancel and eleven bubble actions at 100/125/150%')
 finally:
     root.destroy()
